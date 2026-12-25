@@ -1085,6 +1085,41 @@ TEST_F(AComboboxTest, TheFilterFieldIsPaidForOutOfTheCappedRoom) {
     AThread::processMessages();
 }
 
+// The popup window takes the size it is created with: nothing resizes it afterwards on a real platform. The stub window
+// manager packs every window on each frame, so the size has to be read before the first one.
+TEST_F(AComboboxTest, ThePopupIsCreatedTallEnoughForAllItsRows) {
+    auto combo = _new<PopupWindowSpy>();
+    combo->setModel(AListModel<AString>::make({ "alpha", "beta", "gamma", "delta" }));
+    combo->setFilterEnabled(true);
+    auto window = _new<TestWindow>();
+    window->setFixedSize({ 400, 600 });
+    window->setContents(Vertical { combo });
+    window->show();
+    uitest::frame();
+
+    clickLeavingFrame(combo);
+
+    auto popupWindow = combo->popupWindow();
+    ASSERT_NE(popupWindow, nullptr) << "the popup is not open";
+    const int createdHeight = popupWindow->getSize().y;
+
+    uitest::frame();
+    waitForPopupReveal();
+
+    int rowsHeight = 0;
+    for (const auto& row : By::type<AComboboxRow>().toVector()) {
+        rowsHeight += row->getHeight();
+    }
+    ASSERT_GT(rowsHeight, 0);
+    auto field = By::name(".combobox_filter").one();
+    ASSERT_NE(field, nullptr);
+
+    EXPECT_GE(createdHeight, field->getHeight() + rowsHeight) << "rows are hidden although the window has room";
+
+    window->removeAllViews();
+    AThread::processMessages();
+}
+
 // The second placement the factory offers is the only one a combo box off the top edge of its window
 // ever gets, and it used to be unreachable by construction: "above" was comboBoxPos.y - popupHeight +
 // 1 against "below"'s comboBoxPos.y + height, a strictly smaller y for every popupHeight >= 2, so

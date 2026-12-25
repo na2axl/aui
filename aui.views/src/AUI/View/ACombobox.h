@@ -680,7 +680,7 @@ void ACombobox<T>::onPointerReleased(const APointerReleasedEvent& event) {
         // the popup's height is computed from is this number plus the list's, and a field that
         // grows is room the popup does not have, so the popup leaves the parent by exactly its
         // overshoot rather than the list merely falling short of the room.
-        filterHeight = field->getHeight();
+        filterHeight = field->measure(AConstraints {}).y;
     }
 
     // AScrollArea has only a default constructor; content goes in via setContents.
@@ -705,8 +705,8 @@ void ACombobox<T>::onPointerReleased(const APointerReleasedEvent& event) {
         // the same size no scrollbar can appear however long the list is.
         //
         // What the list may have is what the room leaves once the filter field has taken its share.
-        // AView::getMinimumHeight clamps to MaxSize, so this is what the popup's own height is
-        // computed from a few lines further down -- had the ceiling stayed the full room, the field
+        // AView::measure clamps to MaxSize, so this is what the popup's own height is
+        // measured from a few lines further down -- had the ceiling stayed the full room, the field
         // would have been added on top of a popup already sized to fill the window, and the bottom
         // of the popup would hang past the parent's edge by the field's height.
         ass::MaxSize { {}, AMetric((glm::max)(popupMaxHeight - filterHeight, 0), AMetric::T_PX) },
@@ -737,10 +737,12 @@ void ACombobox<T>::onPointerReleased(const APointerReleasedEvent& event) {
     // Height must cover the whole popup content, so the filter field above has to be in before this
     // is computed -- it lands in `content` and is counted here. The ceiling is the room there is and
     // the field spends its share of it, so a list that no longer fits is the list that scrolls.
-    // The ceiling is already folded into the minimum height read here (getMinimumHeight clamps to
-    // MaxSize), on `content` as well as on the list inside it, so this is the capped height when
-    // the rows do not fit and the content's own height when they do.
-    const int popupHeight = content->getHeight() + 2; // bias
+    //
+    // Measured rather than read off the views: nothing here has been laid out yet, and the popup window
+    // keeps the size it is created with. measure() clamps to MaxSize, on `content` as well as on the
+    // list inside it, so this is the capped height when the rows do not fit.
+    const int popupWidth = (glm::max)(getWidth(), content->computeMinMaxAxis().min);
+    const int popupHeight = content->measure(AConstraints::fixedInline(popupWidth)).y + 2; // bias
     unsigned usedPositionIndex = 0;
 
     auto comboWindow = parentWindow->createOverlappingSurface(
@@ -768,7 +770,7 @@ void ACombobox<T>::onPointerReleased(const APointerReleasedEvent& event) {
                 default: return std::nullopt;
             }
         },
-        { (glm::max)(getWidth(), content->getWidth()), popupHeight });
+        { popupWidth, popupHeight });
 
     comboWindow->setLayout(std::make_unique<AVerticalLayout>());
     comboWindow->addView(content);
