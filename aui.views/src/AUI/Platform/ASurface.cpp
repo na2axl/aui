@@ -419,7 +419,21 @@ void ASurface::onPointerMove(glm::vec2 pos, const APointerMoveEvent& event) {
 #endif
 }
 
+ASurface* ASurface::keyboardPopup() const {
+    for (const auto& overlay : mOverlappingSurfaces) {
+        auto surface = overlay->getWindow();
+        if (surface != nullptr && surface != this && surface->getFocusedView() != nullptr) {
+            return surface;
+        }
+    }
+    return nullptr;
+}
+
 void ASurface::onKeyDown(AInput::Key key) {
+    if (auto popup = keyboardPopup()) {
+        popup->onKeyDown(key);
+        return;
+    }
     currentWindowStorage() = this;
     AViewContainer::onKeyDown(key);
     emit keyDown(key);
@@ -433,13 +447,29 @@ void ASurface::onKeyDown(AInput::Key key) {
 }
 
 void ASurface::onKeyRepeat(AInput::Key key) {
+    if (auto popup = keyboardPopup()) {
+        popup->onKeyRepeat(key);
+        return;
+    }
     currentWindowStorage() = this;
     AViewContainerBase::onKeyRepeat(key);
 }
 
 void ASurface::onKeyUp(AInput::Key key) {
+    if (auto popup = keyboardPopup()) {
+        popup->onKeyUp(key);
+        return;
+    }
     currentWindowStorage() = this;
     AViewContainerBase::onKeyUp(key);
+}
+
+void ASurface::onCharEntered(AChar c) {
+    if (auto popup = keyboardPopup()) {
+        popup->onCharEntered(c);
+        return;
+    }
+    AViewContainerBase::onCharEntered(c);
 }
 
 void ASurface::createDevtoolsWindow() {

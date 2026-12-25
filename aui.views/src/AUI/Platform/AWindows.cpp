@@ -418,6 +418,11 @@ void AWindow::onFocusLost() {
 }
 
 void AWindow::onKeyDown(AInput::Key key) {
+    if (keyboardPopup() != nullptr) {
+        // forwarded there; TAB must not move this window's focus too
+        ASurface::onKeyDown(key);
+        return;
+    }
     ASurface::onKeyDown(key);
     if (mFocusNextViewOnTab && key == AInput::Key::TAB) {
         focusNextView();
@@ -425,6 +430,10 @@ void AWindow::onKeyDown(AInput::Key key) {
 }
 
 void AWindow::onKeyRepeat(AInput::Key key) {
+    if (keyboardPopup() != nullptr) {
+        ASurface::onKeyRepeat(key);
+        return;
+    }
     if (auto v = getFocusedView())
         v->onKeyRepeat(key);
 }

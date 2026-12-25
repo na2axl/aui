@@ -440,6 +440,7 @@ public:
     void requestLayout() override;
     void onKeyRepeat(AInput::Key key) override;
     void onKeyUp(AInput::Key key) override;
+    void onCharEntered(AChar c) override;
 
 signals:
     emits<> dpiChanged;
@@ -464,6 +465,16 @@ signals:
 
 protected:
     bool mIsFocused = true;
+
+    /**
+     * @brief The overlapping surface keyboard input belongs to: a popup, a window of its own, with a focused view.
+     * @return nullptr when keyboard input stays with this surface.
+     * @details
+     * A popup never takes the OS keyboard focus from its parent (that would dismiss it), so the platform delivers keys
+     * to the parent, which has to pass them on. Overlapping surfaces drawn inside this surface are part of its own
+     * focus chain and need nothing.
+     */
+    [[nodiscard]] ASurface* keyboardPopup() const;
 
     /**
      * @see ASurface::preventClickOnPointerRelease
