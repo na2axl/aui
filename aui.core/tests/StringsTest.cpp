@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 #include <AUI/Common/AString.h>
+#include <AUI/Common/AStringVector.h>
 
 
 TEST(Strings, ToInt) {
@@ -66,6 +67,48 @@ TEST(Strings, Uppercase2) {
 TEST(Strings, Downcase1) {
     EXPECT_EQ("A"_as.lowercase(), "a"); // ascii
     EXPECT_EQ("Å"_au8.lowercase(), "å"); // unicode
+}
+
+TEST(Strings, DowncaseUtf8) {
+    // ascii behaviour is unchanged
+    EXPECT_EQ("Hello World 123!@#"_as.lowercase(), "hello world 123!@#");
+    EXPECT_EQ("MIXED cAsE"_as.lowercase(), "mixed case");
+    // cyrillic, including Ё - the only Cyrillic capital outside А-Я
+    EXPECT_EQ("ПРИВЕТ МИР"_as.lowercase(), "привет мир");
+    EXPECT_EQ("ЁЖИК"_as.lowercase(), "ёжик");
+    EXPECT_EQ("ёжик"_as.lowercase(), "ёжик");
+    // mixed scripts; emoji and CJK are kept intact
+    EXPECT_EQ("Привет, Ёлка! Å 123 🤡 嗨"_as.lowercase(), "привет, ёлка! å 123 🤡 嗨");
+    EXPECT_EQ(""_as.lowercase(), "");
+
+    // lowercasing edits bytes in place: the UTF-8 byte length is preserved
+    AString s = "Привет, Ёлка! 🤡";
+    EXPECT_EQ(s.lowercase().size(), s.size());
+}
+
+TEST(Strings, DowncaseInvalidUtf8) {
+    // a trailing truncated multi-byte sequence must pass through unchanged: the case tables below assume
+    // well-formed input, so invalid bytes are never fed to them. The long strings defeat the small string
+    // optimisation so that sanitizers see the heap buffer.
+    for (auto s : {
+             AString("abc \xc3"),
+             AString("abc \xe1\x80"),
+             AString("abc \xf0"),
+             AString("abc \xf0\x90"),
+             AString("abc \xf0\x90\x80"),
+             AString("abcdefghijklmnopqrstuvwxyz \xc3"),
+             AString("abcdefghijklmnopqrstuvwxyz \xe1\x80"),
+             AString("abcdefghijklmnopqrstuvwxyz \xf0"),
+             AString("abcdefghijklmnopqrstuvwxyz \xf0\x90"),
+             AString("abcdefghijklmnopqrstuvwxyz \xf0\x90\x80"),
+         }) {
+        EXPECT_EQ(s.lowercase(), s);
+        EXPECT_EQ(s.uppercase(), s);
+    }
+    // stray continuation bytes are invalid UTF-8 as well
+    AString stray = "abcdefghijklmnopqrstuvwxyz \x80";
+    EXPECT_EQ(stray.lowercase(), stray);
+    EXPECT_EQ(stray.uppercase(), stray);
 }
 
 TEST(Strings, ReplaceAll1) {
@@ -207,12 +250,27 @@ TEST(Strings, Substr2) {
     // [core_str_utf8_substr]
 }
 
+TEST(Strings, TrimWhitespace) {
+    // [core_str_trim_whitespace]
+    EXPECT_EQ(AString("  a b  ").trim(), "a b");
+    EXPECT_EQ(AString("\t a \r\n").trim(), "a");
+    EXPECT_EQ(AString("\n a \n").trimLeft(), "a \n");
+    EXPECT_EQ(AString("\n a \n").trimRight(), "\n a");
+    // [core_str_trim_whitespace]
+}
+
+TEST(Strings, TrimWhitespaceOfProcessOutput) {
+    // the last line of what a process printed: its output ends with a line break
+    const AString out = "progress\n{\"ok\":true}\n";
+    EXPECT_EQ(AString(out.trim()).split('\n').last(), "{\"ok\":true}");
+    EXPECT_EQ(AString(" \t\r\n").trim(), "");
+}
+
 TEST(Strings, TrimSingleSymbol) {
     // [core_str_trim_single]
-    EXPECT_EQ(AString("  a b  ").trim(), "a b");
     EXPECT_EQ(AString("xxaxx").trim('x'), "a");
     // only the given symbol is removed
-    EXPECT_EQ(AString("\t a \n").trim(), "\t a \n");
+    EXPECT_EQ(AString("\t a \n").trim(' '), "\t a \n");
     // [core_str_trim_single]
 }
 

@@ -226,7 +226,7 @@ void ASerializable<AJson>::write(IOutputStream& os, const AJson& value) {
                 if (it != v.begin()) {
                     os << ',';
                 }
-                os << '"' << it->first.replacedAll("\"", "\\\"") << "\":" << it->second;
+                os << AJson(it->first) << ':' << it->second;
             }
             os << '}';
         },

@@ -38,6 +38,17 @@ Never guess the code; after 3 wrong attempts it is void.
 
 With several apps running pass `--pid N` to every command.
 
+An application on an Android or iOS device is attached first (the app has to be running and call `ARemoteDebug::start()`):
+
+```
+{{EXE}} cli attach --adb [--serial S]         # Android: takes the agent from logcat and runs `adb forward`; --lan uses the Wi-Fi address
+{{EXE}} cli attach --ios --bundle ID [--udid U]   # iOS (development build, in the foreground): reads the discovery file over AFC, starts `iproxy`; --lan: over Wi-Fi
+{{EXE}} cli pair <pid> ...                    # as above, the code is on the device screen
+```
+
+After the app restarts, attach again: the port and the certificate are new. `attach --host H --port P --cert SHA256`
+does the same for any machine whose agent listens on the network (`AUI_REMOTE_BIND=0.0.0.0`). `detach <pid>` forgets it (and stops its `iproxy`).
+
 ## The loop
 
 1. On a screen you haven't seen yet, `screenshot --annotate`: the PNG has a numbered box over every clickable or
@@ -94,6 +105,9 @@ produce frames all the time, and then `wait-idle` always ends with a timeout. Fo
 - Wait for a line in the log, not for a pause. `launch` prints the paths of `stdout` and `stderr`.
 - Look at the screen before you click a fixed point. A popup that opens only sometimes turns a blind click into a click
   on whatever is under it.
+- An application started with `launch` never shows a native message box: it answers it at once (OK, Cancel or No) and
+  logs it. `message-boxes` shows what was answered; `message-box-answer yes` before the action picks another answer.
+  When commands time out in an application started otherwise, a message box may be waiting for a person.
 - Ask the application instead of guessing from pixels. `ARemoteDebug::start()->registerFunction` exposes a function of
   your own under `#if AUI_DEBUG`, `functions` lists them and `call` runs them. A function that reports the state under a
   point or switches a feature at runtime answers in one call what screenshots do not answer at all.

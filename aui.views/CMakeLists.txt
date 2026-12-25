@@ -106,6 +106,10 @@ if (OPENGL_FOUND OR ANDROID OR IOS)
     if (AUI_SHOW_TOUCHES)
         target_compile_definitions(aui.views PUBLIC AUI_SHOW_TOUCHES=1)
     endif ()
+    # glad's function pointers are visible outside of the library: the frame capture of aui.dev_extras swaps them
+    set(_aui_views_shared $<STREQUAL:$<TARGET_PROPERTY:aui.views,TYPE>,SHARED_LIBRARY>)
+    target_compile_definitions(aui.views PUBLIC $<${_aui_views_shared}:GLAD_GLAPI_EXPORT=1>
+                                         PRIVATE $<${_aui_views_shared}:GLAD_GLAPI_EXPORT_BUILD=1>)
 
 
     aui_link(aui.views PUBLIC aui::core aui::image)
@@ -127,6 +131,8 @@ if (OPENGL_FOUND OR ANDROID OR IOS)
         aui_link(aui.views PUBLIC freetype)
     elseif (AUI_PLATFORM_EMSCRIPTEN)
         aui_link(aui.views PUBLIC freetype)
+        # WebGL 2 when available (see OpenGLRenderingContextImpl.cpp), WebGL 1 otherwise
+        target_link_options(aui.views PUBLIC -sMAX_WEBGL_VERSION=2 -sMIN_WEBGL_VERSION=1 -sGL_ENABLE_GET_PROC_ADDRESS=1)
     else ()
         aui_link(aui.views PRIVATE freetype)
         aui_link(aui.views PRIVATE OpenGL::GL)

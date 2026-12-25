@@ -197,7 +197,7 @@ protected:
         ASSERT_NE(list, nullptr) << "there is no open popup to wait for";
 
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-        while (list->getHeight() < list->getMinimumHeight()) {
+        while (list->getHeight() < list->measure(AConstraints::fixedInline(list->getWidth())).y) {
             if (std::chrono::steady_clock::now() >= deadline) {
                 ADD_FAILURE() << "the popup's list never finished its reveal animation";
                 return;
@@ -1183,7 +1183,7 @@ TEST_F(AComboboxTest, AFilterFieldThatGrowsInContextCannotPushThePopupOutOfThePa
 
     auto field = By::name(".combobox_filter").one();
     ASSERT_NE(field, nullptr);
-    EXPECT_EQ(field->getMinimumHeight(), 90) << "the fixture did not make the field grow in context, so this "
+    EXPECT_EQ(field->measure(AConstraints::fixedInline(field->getWidth())).y, 90) << "the fixture did not make the field grow in context, so this "
                                                  "asserts nothing about the case it exists for";
 
     // The 2 is the popup's own bias, which TheFilterFieldIsPaidForOutOfTheCappedRoom documents.

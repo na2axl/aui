@@ -26,6 +26,8 @@
 #include <AUI/View/ATitlebar.h>
 #include <AUI/View/AButton.h>
 #include <AUI/Util/AImageDrawable.h>
+#include <AUI/Common/AByteBuffer.h>
+#include <AUI/Url/AUrl.h>
 
 #include <AUI/Util/UIBuildingHelpers.h>
 #include <AUI/Devtools/DevtoolsPanel.h>
@@ -217,12 +219,12 @@ void AWindow::redraw() {
                     mLastWindowTitleRect = titleRect;
                     // we are in the middle of painting; toolkits don't like when their widgets are changed under
                     // painting.
-                    AUI_UI_THREAD_X[this, alive = _weak<void>(mLifetimeToken), titlebarRect, titleRect] {
-                        if (alive.expired() || mClosed) {
+                    AThread::main()->enqueue(_weak<void>(mLifetimeToken), [this, titlebarRect, titleRect] {
+                        if (mClosed) {
                             return;
                         }
                         IPlatformAbstraction::current().windowSetTitlebarRect(*this, titlebarRect, titleRect);
-                    };
+                    });
                 }
             }
 #endif
@@ -483,18 +485,17 @@ void AWindow::windowNativePreInit() {
         mInit.parent->window.blockUserInput(true);
     }
 
-    AUI_UI_THREAD_X[this, alive = _weak<void>(mLifetimeToken)] {
-        if (alive.expired()) {
-            return;
-        }
-        emit mSizeChanged(getSize());
-    };
+    AThread::main()->enqueue(_weak<void>(mLifetimeToken), [this] { emit mSizeChanged(getSize()); });
 
 #if AUI_PLATFORM_LINUX
     // on linux, we have to manually provide an icon for the system.
-    // __aui/icon_512x512.png is provided by aui_app cmake command.
-    if (auto _icon = AImage::fromUrl(":__aui/icon_512x512.png")) {
-        IPlatformAbstraction::current().windowSetIcon(*this, *_icon);
+    // __aui/icon_512x512.png is provided by aui_app cmake command, so it may be absent.
+    try {
+        if (auto icon = AImage::fromBuffer(AByteBuffer::fromStream(AUrl(":__aui/icon_512x512.png").open()))) {
+            IPlatformAbstraction::current().windowSetIcon(*this, *icon);
+        }
+    } catch (const AException&) {
+        // no icon, nothing to set
     }
 #endif
 }
@@ -524,13 +525,14 @@ _<AOverlappingSurface> AWindow::createOverlappingSurfaceImpl(const glm::ivec2& p
     ALayoutInflater::inflate(window, surface);
 
     // show later; the surface may be closed until then (closeOverlappingSurface removes it from the list)
-    AUI_UI_THREAD_X[this, alive = _weak<void>(mLifetimeToken), window, surface = _weak<AOverlappingSurface>(surface)] {
+    AThread::main()->enqueue(_weak<void>(mLifetimeToken),
+                             [this, window, surface = _weak<AOverlappingSurface>(surface)] {
         auto s = surface.lock();
-        if (alive.expired() || !s || !overlappingSurfaces().contains(s)) {
+        if (!s || !overlappingSurfaces().contains(s)) {
             return;
         }
         window->show();
-    };
+    });
     connect(surface->positionSet, window, [this, window = window.get()](const glm::ivec2& newPos) {
         window->setPosition(unmapPosition(newPos));
     });
@@ -590,3 +592,15 @@ void AWindowManager::initNativeWindow(const IRenderingContext::Init& init) {
 }
 
 bool AWindow::isClosed() const noexcept { return mSelfHolder == nullptr; }
+
+bool AWindow::isVsyncSupported() const noexcept {
+    return getRenderingContext()->isVsyncSupported();
+}
+
+bool AWindow::isVsyncEnabled() const {
+    return getRenderingContext()->swapInterval() > 0;
+}
+
+void AWindow::setVsyncEnabled(bool state) {
+    getRenderingContext()->setSwapInterval(state ? 1 : 0);
+}

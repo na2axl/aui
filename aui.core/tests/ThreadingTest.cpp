@@ -35,7 +35,7 @@ TEST(Threading, Async) {
     auto someInt = _new<std::atomic_int>(0);
     AFutureSet<> f;
     for (int i = 0; i < 100; ++i) {
-        f << AUI_THREADPOOL {
+        f << AUI_THREADPOOL_X [=] {
             (*someInt) += 1;
         };
     }
@@ -82,7 +82,7 @@ TEST(Threading, Future1) {
     auto time = util::measureExecutionTime<std::chrono::milliseconds>([&]() {
         AUI_REPEAT(1000)
         {
-            taskList << AUI_THREADPOOL{
+            taskList << AUI_THREADPOOL_X [=] {
                     double i = 2.0;
                     AUI_REPEAT(1000)
                     {
@@ -101,7 +101,7 @@ TEST(Threading, Future1) {
 
 TEST(Threading, Future2) {
     auto b = _new<bool>(false);
-    auto f = AUI_THREADPOOL{
+    auto f = AUI_THREADPOOL_X [=] {
             AThread::sleep(1000ms);
             *b = true;
     };
@@ -113,16 +113,16 @@ TEST(Threading, Future2) {
 TEST(Threading, Future3) {
     // [core_async_result]
     auto b = _new<bool>(false);
-    auto v8 = AUI_THREADPOOL{
-            AThread::sleep(1000ms);
-            *b = true;
-            return 8;
-    };
-    auto v1231 = AUI_THREADPOOL{
-            AThread::sleep(1000ms);
-            *b = true;
-            return 1231.f;
-    };
+    auto v8 = AThreadPool::global().async([b] {
+        AThread::sleep(1000ms);
+        *b = true;
+        return 8;
+    });
+    auto v1231 = AThreadPool::global().async([b] {
+        AThread::sleep(1000ms);
+        *b = true;
+        return 1231.f;
+    });
     ASSERT_TRUE(!*b);
     AThread::sleep(2000ms);
     ASSERT_TRUE(*b);
@@ -191,6 +191,41 @@ TEST(Threading, PararellWithResult) {
         }
         auto expected = i * 5;
         if (accumulator != expected) ADD_FAILURE() << "invalid supplyValue: iteration " << i << ", expected = " << expected << ", actual = " << accumulator;
+    }
+}
+
+// emscripten has no workers: parallel() returned no futures and did nothing
+TEST(Threading, ParallelWithoutWorkers) {
+    AThreadPool tp(0);
+    AVector<int> ints(100, 1);
+    auto result = tp.parallel(ints.begin(), ints.end(), [](AVector<int>::iterator begin, AVector<int>::iterator end) {
+        for (auto it = begin; it != end; ++it) {
+            *it += 1;
+        }
+        return 0;
+    });
+    ASSERT_EQ(result.size(), 1);
+    result.waitForAll();   // runs the task on this thread
+    for (int v : ints) {
+        ASSERT_EQ(v, 2);
+    }
+}
+
+// the functor was forwarded into the first task: the other tasks got a moved-from copy
+TEST(Threading, ParallelGivesEveryTaskTheFunctor) {
+    AThreadPool tp(4);
+    AVector<int> ints(64, 0);
+    auto result = tp.parallel(ints.begin(), ints.end(),
+                              [tag = AString("tag")](AVector<int>::iterator begin, AVector<int>::iterator end) {
+                                  for (auto it = begin; it != end; ++it) {
+                                      *it = int(tag.length());
+                                  }
+                                  return 0;
+                              });
+    EXPECT_EQ(result.size(), 4);
+    result.waitForAll();
+    for (int v : ints) {
+        ASSERT_EQ(v, 3);
     }
 }
 
